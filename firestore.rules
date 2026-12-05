@@ -1,0 +1,568 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function memberPath(orgId, uid) {
+      return /databases/$(database)/documents/orgs/$(orgId)/members/$(uid);
+    }
+
+    function isOrgMember(orgId) {
+      return isSignedIn() && exists(memberPath(orgId, request.auth.uid));
+    }
+
+    function orgMemberRole(orgId) {
+      return get(memberPath(orgId, request.auth.uid)).data.role;
+    }
+
+    function isOrgAdmin(orgId) {
+      return isOrgMember(orgId) && orgMemberRole(orgId) in ['owner', 'admin'];
+    }
+
+    function isOrgOwner(orgId) {
+      return isOrgMember(orgId) && orgMemberRole(orgId) == 'owner';
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'theme', 'emailNotifications', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'activeOrgId', 'theme', 'emailNotifications', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.email, 3, 256)
+        && isValidString(data.displayName, 1, 120)
+        && (!('photoURL' in data) || isValidString(data.photoURL, 0, 512))
+        && (!('activeOrgId' in data) || isValidId(data.activeOrgId))
+        && data.theme in ['light', 'dark']
+        && data.emailNotifications is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data, orgId) {
+      return data.keys().hasAll(['orgId', 'orgName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['orgId', 'orgName', 'role', 'joinedAt'])
+        && data.orgId == orgId
+        && isValidId(data.orgId)
+        && isValidString(data.orgName, 1, 120)
+        && data.role in ['owner', 'admin', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidOrganization(data, orgId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'ownerId', 'plan', 'monthlyExecutionLimit', 'aiNodesLimit', 'webhookTriggerLimit', 'alertOnFailure', 'seededExamples', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'ownerId', 'plan', 'monthlyExecutionLimit', 'aiNodesLimit', 'webhookTriggerLimit', 'notificationsEmail', 'alertOnFailure', 'seededExamples', 'createdAt', 'updatedAt'])
+        && data.id == orgId
+        && isValidId(data.id)
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.slug, 2, 80)
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidId(data.ownerId)
+        && data.plan in ['starter', 'growth', 'enterprise']
+        && data.monthlyExecutionLimit is int && data.monthlyExecutionLimit >= 10 && data.monthlyExecutionLimit <= 1000000
+        && data.aiNodesLimit is int && data.aiNodesLimit >= 5 && data.aiNodesLimit <= 1000000
+        && data.webhookTriggerLimit is int && data.webhookTriggerLimit >= 5 && data.webhookTriggerLimit <= 1000000
+        && (!('notificationsEmail' in data) || isValidString(data.notificationsEmail, 0, 256))
+        && data.alertOnFailure is bool
+        && data.seededExamples is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgMember(data, orgId, memberId) {
+      return data.keys().hasAll(['uid', 'orgId', 'email', 'displayName', 'role', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'orgId', 'email', 'displayName', 'photoURL', 'role', 'inviteId', 'joinedAt', 'updatedAt'])
+        && data.uid == memberId
+        && data.orgId == orgId
+        && isValidId(data.uid)
+        && isValidId(data.orgId)
+        && isValidString(data.email, 3, 256)
+        && isValidString(data.displayName, 1, 120)
+        && (!('photoURL' in data) || isValidString(data.photoURL, 0, 512))
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && data.role in ['owner', 'admin', 'member']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data, orgId, inviteId) {
+      return data.keys().hasAll(['id', 'orgId', 'orgName', 'email', 'role', 'status', 'invitedBy', 'invitedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'orgName', 'email', 'role', 'status', 'invitedBy', 'invitedByEmail', 'createdAt', 'updatedAt'])
+        && data.id == inviteId
+        && data.orgId == orgId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.orgName, 1, 120)
+        && isValidString(data.email, 3, 256)
+        && data.role in ['admin', 'member']
+        && data.status in ['pending', 'accepted', 'revoked']
+        && isValidId(data.invitedBy)
+        && isValidString(data.invitedByEmail, 3, 256)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflow(data, orgId, workflowId) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'description', 'status', 'triggerType', 'isExample', 'nodes', 'edges', 'webhookConfigured', 'executionCount', 'lastRunStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'description', 'status', 'triggerType', 'isExample', 'nodes', 'edges', 'webhookConfigured', 'webhookSecretPreview', 'executionCount', 'lastRunStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == workflowId
+        && data.orgId == orgId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.name, 1, 160)
+        && isValidString(data.description, 0, 600)
+        && data.status in ['draft', 'active', 'paused']
+        && data.triggerType in ['manual', 'webhook']
+        && data.isExample is bool
+        && data.nodes is list && data.nodes.size() <= 40
+        && (data.nodes.size() == 0 || data.nodes[0] is map)
+        && data.edges is list && data.edges.size() <= 80
+        && (data.edges.size() == 0 || data.edges[0] is map)
+        && data.webhookConfigured is bool
+        && (!('webhookSecretPreview' in data) || isValidString(data.webhookSecretPreview, 0, 64))
+        && data.executionCount is int && data.executionCount >= 0
+        && data.lastRunStatus in ['never', 'running', 'completed', 'failed']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgent(data, orgId, agentId) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'description', 'taskType', 'model', 'systemPrompt', 'outputFormat', 'isExample', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'description', 'taskType', 'model', 'systemPrompt', 'outputFormat', 'isExample', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == agentId
+        && data.orgId == orgId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.description, 0, 500)
+        && data.taskType in ['generation', 'summarization', 'classification', 'extraction', 'routing']
+        && data.model in ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+        && isValidString(data.systemPrompt, 1, 4000)
+        && data.outputFormat in ['text', 'json']
+        && data.isExample is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegration(data, orgId, integrationId) {
+      return data.keys().hasAll(['id', 'orgId', 'provider', 'name', 'status', 'secretPreview', 'endpointPreview', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'provider', 'name', 'status', 'secretPreview', 'endpointPreview', 'lastTestedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id == integrationId
+        && data.orgId == orgId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && data.provider in ['http_bearer', 'webhook_outbound', 'slack_webhook', 'resend_email', 'smtp_email', 'inbound_webhook']
+        && isValidString(data.name, 1, 120)
+        && data.status in ['connected', 'unconfigured', 'error']
+        && isValidString(data.secretPreview, 0, 64)
+        && isValidString(data.endpointPreview, 0, 256)
+        && (!('lastTestedAt' in data) || isValidString(data.lastTestedAt, 0, 64))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExecution(data, orgId, executionId) {
+      return data.keys().hasAll(['id', 'orgId', 'workflowId', 'workflowName', 'triggerType', 'status', 'durationMs', 'aiTokensUsed', 'stepsCount', 'inputPreview', 'outputPreview', 'triggeredBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'workflowId', 'workflowName', 'triggerType', 'status', 'durationMs', 'aiTokensUsed', 'stepsCount', 'errorMessage', 'inputPreview', 'outputPreview', 'triggeredBy', 'retriedFromId', 'createdAt', 'updatedAt'])
+        && data.id == executionId
+        && data.orgId == orgId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.workflowId)
+        && isValidString(data.workflowName, 1, 160)
+        && data.triggerType in ['manual', 'webhook', 'retry']
+        && data.status in ['running', 'completed', 'failed']
+        && data.durationMs is int && data.durationMs >= 0
+        && data.aiTokensUsed is int && data.aiTokensUsed >= 0
+        && data.stepsCount is int && data.stepsCount >= 0 && data.stepsCount <= 60
+        && (!('errorMessage' in data) || isValidString(data.errorMessage, 0, 1000))
+        && isValidString(data.inputPreview, 0, 2000)
+        && isValidString(data.outputPreview, 0, 4000)
+        && isValidId(data.triggeredBy)
+        && (!('retriedFromId' in data) || isValidId(data.retriedFromId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExecutionStep(data, orgId, executionId, stepId) {
+      return data.keys().hasAll(['id', 'orgId', 'executionId', 'nodeId', 'nodeLabel', 'nodeType', 'order', 'status', 'attempts', 'durationMs', 'inputSummary', 'outputSummary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'executionId', 'nodeId', 'nodeLabel', 'nodeType', 'order', 'status', 'attempts', 'durationMs', 'inputSummary', 'outputSummary', 'error', 'createdAt'])
+        && data.id == stepId
+        && data.orgId == orgId
+        && data.executionId == executionId
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.executionId)
+        && isValidString(data.nodeId, 1, 128)
+        && isValidString(data.nodeLabel, 1, 120)
+        && isValidString(data.nodeType, 1, 64)
+        && data.order is int && data.order >= 0 && data.order <= 100
+        && data.status in ['completed', 'failed', 'skipped']
+        && data.attempts is int && data.attempts >= 1 && data.attempts <= 5
+        && data.durationMs is int && data.durationMs >= 0
+        && isValidString(data.inputSummary, 0, 2000)
+        && isValidString(data.outputSummary, 0, 4000)
+        && (!('error' in data) || isValidString(data.error, 0, 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsage(data, orgId, periodId) {
+      return data.keys().hasAll(['orgId', 'period', 'executionsCount', 'successCount', 'failureCount', 'aiCallsCount', 'aiTokensUsed', 'webhookCallsCount', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'period', 'executionsCount', 'successCount', 'failureCount', 'aiCallsCount', 'aiTokensUsed', 'webhookCallsCount', 'updatedAt'])
+        && data.orgId == orgId
+        && data.period == periodId
+        && isValidId(data.orgId)
+        && isValidString(data.period, 1, 32)
+        && data.executionsCount is int && data.executionsCount >= 0
+        && data.successCount is int && data.successCount >= 0
+        && data.failureCount is int && data.failureCount >= 0
+        && data.aiCallsCount is int && data.aiCallsCount >= 0
+        && data.aiTokensUsed is int && data.aiTokensUsed >= 0
+        && data.webhookCallsCount is int && data.webhookCallsCount >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // User Profiles & Memberships (Strict Owner Isolation)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeOrgId', 'theme', 'emailNotifications', 'updatedAt']);
+      allow delete: if false;
+
+      match /memberships/{orgId} {
+        allow get: if isValidId(userId) && isValidId(orgId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(orgId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming(), orgId)
+          && incoming().joinedAt == request.time
+          && existsAfter(/databases/$(database)/documents/orgs/$(orgId)/members/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(orgId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming(), orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['orgName', 'role']);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(orgId) && isOwner(userId);
+      }
+    }
+
+    // =========================================================================
+    // Organizations & Multi-Tenant Subcollections
+    // =========================================================================
+    match /orgs/{orgId} {
+      allow get: if isValidId(orgId) && isOrgMember(orgId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(orgId)
+        && isValidOrganization(incoming(), orgId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(orgId)
+        && isValidOrganization(incoming(), orgId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOrgOwner(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'plan', 'monthlyExecutionLimit', 'aiNodesLimit', 'webhookTriggerLimit', 'notificationsEmail', 'alertOnFailure', 'seededExamples', 'updatedAt'])) ||
+          (isOrgAdmin(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'notificationsEmail', 'alertOnFailure', 'seededExamples', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(orgId) && isOrgOwner(orgId);
+
+      // Organization Members
+      match /members/{memberId} {
+        allow get: if isValidId(orgId) && isValidId(memberId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberId)
+          && isValidOrgMember(incoming(), orgId, memberId)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            // Bootstrap org creator as owner in atomic batch with org creation
+            (memberId == request.auth.uid && incoming().role == 'owner' && getAfter(/databases/$(database)/documents/orgs/$(orgId)).data.ownerId == request.auth.uid) ||
+            // Invited user joining in atomic batch with verified pending invitation
+            (memberId == request.auth.uid
+              && incoming().role in ['admin', 'member']
+              && ('inviteId' in incoming())
+              && isValidId(incoming().inviteId)
+              && exists(/databases/$(database)/documents/orgs/$(orgId)/invitations/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/orgs/$(orgId)/invitations/$(incoming().inviteId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/orgs/$(orgId)/invitations/$(incoming().inviteId)).data.role == incoming().role
+              && get(/databases/$(database)/documents/orgs/$(orgId)/invitations/$(incoming().inviteId)).data.status == 'pending'
+              && getAfter(/databases/$(database)/documents/orgs/$(orgId)/invitations/$(incoming().inviteId)).data.status == 'accepted')
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberId)
+          && isValidOrgMember(incoming(), orgId, memberId)
+          && incoming().uid == existing().uid
+          && incoming().orgId == existing().orgId
+          && incoming().email == existing().email
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOrgOwner(orgId) && memberId != request.auth.uid && incoming().role in ['admin', 'member'] && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])) ||
+            (memberId == request.auth.uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberId)
+          && (
+            (isOrgOwner(orgId) && memberId != request.auth.uid) ||
+            (isOrgAdmin(orgId) && existing().role == 'member') ||
+            (memberId == request.auth.uid && existing().role != 'owner')
+          );
+      }
+
+      // Organization Invitations
+      match /invitations/{inviteId} {
+        allow get: if isValidId(orgId) && isValidId(inviteId) && isSignedIn() && (
+          isOrgMember(orgId) ||
+          (isVerifiedUser() && existing().email == request.auth.token.email)
+        );
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(inviteId)
+          && isValidInvitation(incoming(), orgId, inviteId)
+          && isOrgAdmin(orgId)
+          && incoming().invitedBy == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(inviteId)
+          && isValidInvitation(incoming(), orgId, inviteId)
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId
+          && incoming().orgName == existing().orgName
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().invitedBy == existing().invitedBy
+          && incoming().invitedByEmail == existing().invitedByEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOrgAdmin(orgId) && existing().status == 'pending' && incoming().status == 'revoked' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (existing().status == 'pending' && existing().email == request.auth.token.email && incoming().status == 'accepted' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && existsAfter(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)))
+          );
+        allow delete: if isVerifiedUser() && isValidId(orgId) && isValidId(inviteId) && isOrgAdmin(orgId);
+      }
+
+      // Workflows
+      match /workflows/{workflowId} {
+        allow get: if isValidId(orgId) && isValidId(workflowId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(workflowId)
+          && isValidWorkflow(incoming(), orgId, workflowId)
+          && isOrgMember(orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(workflowId)
+          && isValidWorkflow(incoming(), orgId, workflowId)
+          && isOrgMember(orgId)
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'status', 'triggerType', 'nodes', 'edges', 'webhookConfigured', 'webhookSecretPreview', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['executionCount', 'lastRunStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(orgId) && isValidId(workflowId) && (isOrgAdmin(orgId) || existing().createdBy == request.auth.uid);
+      }
+
+      // AI Agents
+      match /agents/{agentId} {
+        allow get: if isValidId(orgId) && isValidId(agentId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(agentId)
+          && isValidAgent(incoming(), orgId, agentId)
+          && isOrgMember(orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(agentId)
+          && isValidAgent(incoming(), orgId, agentId)
+          && isOrgMember(orgId)
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'taskType', 'model', 'systemPrompt', 'outputFormat', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(orgId) && isValidId(agentId) && (isOrgAdmin(orgId) || existing().createdBy == request.auth.uid);
+      }
+
+      // Integrations (Non-secret metadata only; secrets stay on server)
+      match /integrations/{integrationId} {
+        allow get: if isValidId(orgId) && isValidId(integrationId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(integrationId)
+          && isValidIntegration(incoming(), orgId, integrationId)
+          && isOrgAdmin(orgId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(integrationId)
+          && isValidIntegration(incoming(), orgId, integrationId)
+          && isOrgAdmin(orgId)
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'secretPreview', 'endpointPreview', 'lastTestedAt', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(orgId) && isValidId(integrationId) && isOrgAdmin(orgId);
+      }
+
+      // Executions & Step Trace Logs
+      match /executions/{executionId} {
+        allow get: if isValidId(orgId) && isValidId(executionId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(executionId)
+          && isValidExecution(incoming(), orgId, executionId)
+          && isOrgMember(orgId)
+          && incoming().triggeredBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/orgs/$(orgId)/workflows/$(incoming().workflowId));
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(executionId)
+          && isValidExecution(incoming(), orgId, executionId)
+          && isOrgMember(orgId)
+          && existing().status == 'running'
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId
+          && incoming().workflowId == existing().workflowId
+          && incoming().triggeredBy == existing().triggeredBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationMs', 'aiTokensUsed', 'stepsCount', 'errorMessage', 'outputPreview', 'updatedAt']);
+        allow delete: if false;
+
+        match /steps/{stepId} {
+          allow get: if isValidId(orgId) && isValidId(executionId) && isValidId(stepId) && isOrgMember(orgId);
+          allow list: if isValidId(orgId) && isValidId(executionId) && isOrgMember(orgId);
+          allow create: if isVerifiedUser()
+            && isValidId(orgId)
+            && isValidId(executionId)
+            && isValidId(stepId)
+            && isValidExecutionStep(incoming(), orgId, executionId, stepId)
+            && isOrgMember(orgId)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/orgs/$(orgId)/executions/$(executionId));
+          allow update: if false;
+          allow delete: if false;
+        }
+      }
+
+      // Organization Usage Counters
+      match /usage/{periodId} {
+        allow get: if isValidId(orgId) && isValidId(periodId) && isOrgMember(orgId);
+        allow list: if isValidId(orgId) && isOrgMember(orgId);
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(periodId)
+          && isValidUsage(incoming(), orgId, periodId)
+          && isOrgMember(orgId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(periodId)
+          && isValidUsage(incoming(), orgId, periodId)
+          && isOrgMember(orgId)
+          && incoming().orgId == existing().orgId
+          && incoming().period == existing().period
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['executionsCount', 'successCount', 'failureCount', 'aiCallsCount', 'aiTokensUsed', 'webhookCallsCount', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+  }
+}

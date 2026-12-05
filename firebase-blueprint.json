@@ -1,0 +1,261 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and personal UI/notification preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "activeOrgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "emailNotifications": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "theme", "emailNotifications", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "User's index of organizations they belong to.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgName", "role", "joinedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant organization workspace with plan and quota limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan": { "type": "string", "enum": ["starter", "growth", "enterprise"] },
+        "monthlyExecutionLimit": { "type": "integer" },
+        "aiNodesLimit": { "type": "integer" },
+        "webhookTriggerLimit": { "type": "integer" },
+        "notificationsEmail": { "type": "string", "maxLength": 256 },
+        "alertOnFailure": { "type": "boolean" },
+        "seededExamples": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "ownerId", "plan", "monthlyExecutionLimit", "aiNodesLimit", "webhookTriggerLimit", "alertOnFailure", "seededExamples", "createdAt", "updatedAt"]
+    },
+    "OrgMember": {
+      "title": "OrgMember",
+      "description": "Member role assignment inside an organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "inviteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "orgId", "email", "displayName", "role", "joinedAt", "updatedAt"]
+    },
+    "OrgInvitation": {
+      "title": "OrgInvitation",
+      "description": "Organization invitation with role and acceptance status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitedByEmail": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "orgName", "email", "role", "status", "invitedBy", "invitedByEmail", "createdAt", "updatedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "Visual automation workflow graph with trigger, nodes, and edges.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["draft", "active", "paused"] },
+        "triggerType": { "type": "string", "enum": ["manual", "webhook"] },
+        "isExample": { "type": "boolean" },
+        "nodes": { "type": "array" },
+        "edges": { "type": "array" },
+        "webhookConfigured": { "type": "boolean" },
+        "webhookSecretPreview": { "type": "string", "maxLength": 64 },
+        "executionCount": { "type": "integer" },
+        "lastRunStatus": { "type": "string", "enum": ["never", "running", "completed", "failed"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "name", "description", "status", "triggerType", "isExample", "nodes", "edges", "webhookConfigured", "executionCount", "lastRunStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AIAgent": {
+      "title": "AIAgent",
+      "description": "Reusable Gemini AI instruction profile linked to workflow nodes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "taskType": { "type": "string", "enum": ["generation", "summarization", "classification", "extraction", "routing"] },
+        "model": { "type": "string", "enum": ["gemini-4-hydrogen", "gemini-3.1-flash-lite"] },
+        "systemPrompt": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "outputFormat": { "type": "string", "enum": ["text", "json"] },
+        "isExample": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "name", "description", "taskType", "model", "systemPrompt", "outputFormat", "isExample", "createdBy", "createdAt", "updatedAt"]
+    },
+    "IntegrationConfig": {
+      "title": "IntegrationConfig",
+      "description": "Metadata for an organization's configured integration (raw secrets stay on server).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["http_bearer", "webhook_outbound", "slack_webhook", "resend_email", "smtp_email", "inbound_webhook"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["connected", "unconfigured", "error"] },
+        "secretPreview": { "type": "string", "maxLength": 64 },
+        "endpointPreview": { "type": "string", "maxLength": 256 },
+        "lastTestedAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "provider", "name", "status", "secretPreview", "endpointPreview", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ExecutionRecord": {
+      "title": "ExecutionRecord",
+      "description": "Workflow execution history summary record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workflowId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workflowName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "triggerType": { "type": "string", "enum": ["manual", "webhook", "retry"] },
+        "status": { "type": "string", "enum": ["running", "completed", "failed"] },
+        "durationMs": { "type": "integer" },
+        "aiTokensUsed": { "type": "integer" },
+        "stepsCount": { "type": "integer" },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "inputPreview": { "type": "string", "maxLength": 2000 },
+        "outputPreview": { "type": "string", "maxLength": 4000 },
+        "triggeredBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "retriedFromId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "workflowId", "workflowName", "triggerType", "status", "durationMs", "aiTokensUsed", "stepsCount", "inputPreview", "outputPreview", "triggeredBy", "createdAt", "updatedAt"]
+    },
+    "ExecutionStep": {
+      "title": "ExecutionStep",
+      "description": "Step-by-step execution trace log inside a workflow run.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "executionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nodeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nodeLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nodeType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "order": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "failed", "skipped"] },
+        "attempts": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "inputSummary": { "type": "string", "maxLength": 2000 },
+        "outputSummary": { "type": "string", "maxLength": 4000 },
+        "error": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "executionId", "nodeId", "nodeLabel", "nodeType", "order", "status", "attempts", "durationMs", "inputSummary", "outputSummary", "createdAt"]
+    },
+    "OrgUsage": {
+      "title": "OrgUsage",
+      "description": "Monthly organization usage counters for quota tracking.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "period": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "executionsCount": { "type": "integer" },
+        "successCount": { "type": "integer" },
+        "failureCount": { "type": "integer" },
+        "aiCallsCount": { "type": "integer" },
+        "aiTokensUsed": { "type": "integer" },
+        "webhookCallsCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "period", "executionsCount", "successCount", "failureCount", "aiCallsCount", "aiTokensUsed", "webhookCallsCount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and workspace preferences."
+    },
+    "/users/{userId}/memberships/{orgId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "User's organization membership index."
+    },
+    "/orgs/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Multi-tenant organization root document."
+    },
+    "/orgs/{orgId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/OrgMember" },
+      "description": "Organization member roster and RBAC roles."
+    },
+    "/orgs/{orgId}/invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/OrgInvitation" },
+      "description": "Pending and processed organization invitations."
+    },
+    "/orgs/{orgId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/Workflow" },
+      "description": "Organization workflows and visual flow graphs."
+    },
+    "/orgs/{orgId}/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AIAgent" },
+      "description": "Reusable Gemini AI agent configurations per organization."
+    },
+    "/orgs/{orgId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/IntegrationConfig" },
+      "description": "Non-secret integration adapter metadata per organization."
+    },
+    "/orgs/{orgId}/executions/{executionId}": {
+      "schema": { "$ref": "#/entities/ExecutionRecord" },
+      "description": "Workflow execution logs and statuses."
+    },
+    "/orgs/{orgId}/executions/{executionId}/steps/{stepId}": {
+      "schema": { "$ref": "#/entities/ExecutionStep" },
+      "description": "Step-by-step execution trace logs."
+    },
+    "/orgs/{orgId}/usage/{periodId}": {
+      "schema": { "$ref": "#/entities/OrgUsage" },
+      "description": "Monthly usage and quota counters."
+    }
+  }
+}

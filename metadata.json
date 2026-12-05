@@ -1,0 +1,6 @@
+{
+  "name": "FlowPilot AI",
+  "description": "Multi-tenant workflow automation SaaS with visual flow builder, Gemini AI agents, authenticated webhooks, and server-side execution engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
